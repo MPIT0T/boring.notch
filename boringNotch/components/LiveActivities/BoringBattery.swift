@@ -10,17 +10,18 @@ struct BatteryView: View {
     var batteryWidth: CGFloat = 26
     var isForNotification: Bool
 
-    var icon: String = "battery.0"
-
-    /// Determines the icon to display when charging.
-    var iconStatus: String {
+    private var powerSymbol: String? {
         if isCharging {
-            return "bolt"
+            return "bolt.fill"
         } else if isPluggedIn {
-            return "plug"
+            return "powerplug.fill"
         } else {
-            return ""
+            return nil
         }
+    }
+
+    private var showsPowerSymbol: Bool {
+        powerSymbol != nil && (isForNotification || Defaults[.showPowerStatusIcons])
     }
 
     /// Determines the color of the battery based on its status.
@@ -36,56 +37,47 @@ struct BatteryView: View {
         }
     }
 
-    /// The outline is an SF Symbol scaled by width, so everything drawn
-    /// inside it has to scale by width too.
-    ///
-    /// These were previously absolute: the fill height was
-    /// `(batteryWidth - 2.75) - 18`, which only lands correctly at the
-    /// default 30pt — at compact mode's 24pt it collapses to ~3pt, a sliver
-    /// floating inside the outline. Expressing them relative to a reference
-    /// width keeps the 30pt case numerically identical to before while
-    /// making every other size correct.
-    private static let referenceWidth: CGFloat = 30
-    private var sizeScale: CGFloat { batteryWidth / Self.referenceWidth }
+    private var height: CGFloat { batteryWidth * 0.46 }
+    private var terminalWidth: CGFloat { batteryWidth * 0.06 }
+    private var bodyWidth: CGFloat { batteryWidth - terminalWidth * 1.6 }
+    private var lineWidth: CGFloat { max(1, batteryWidth / 24) }
+    private var bodyShape: RoundedRectangle {
+        RoundedRectangle(cornerRadius: height * 0.34, style: .continuous)
+    }
 
-    /// 9.25pt at the 30pt reference — the interior cavity height of the
-    /// battery symbol.
-    private var fillHeight: CGFloat { 9.25 * sizeScale }
-    /// Combined width of the outline stroke and terminal nub.
-    private var fillInset: CGFloat { 6 * sizeScale }
-    private var fillLeadingInset: CGFloat { 2 * sizeScale }
+    private var fillWidth: CGFloat {
+        let level = CGFloat(min(max(levelBattery, 0), 100)) / 100
+        guard level > 0 else { return 0 }
+        return max(bodyWidth * level, lineWidth * 3)
+    }
 
     var body: some View {
-        ZStack(alignment: .leading) {
-            Image(systemName: icon)
-                .resizable()
-                .fontWeight(.thin).scaledToFit()
-                .foregroundColor(.white.opacity(0.5))
-                .frame(
-                    width: batteryWidth + 1
-                )
-
-            RoundedRectangle(cornerRadius: 2.5 * sizeScale)
-                .fill(batteryColor)
-                .frame(
-                    width: (CGFloat(levelBattery) / 100) * (batteryWidth - fillInset),
-                    height: fillHeight
-                )
-                .padding(.leading, fillLeadingInset)
-
-            if iconStatus != "" && (isForNotification || Defaults[.showPowerStatusIcons]) {
-                ZStack {
-                    Image(iconStatus)
-                        .resizable().scaledToFit()
-                        .foregroundColor(.white)
-                        .frame(
-                            width: 17 * sizeScale,
-                            height: 17 * sizeScale
-                        )
+        HStack(spacing: terminalWidth * 0.6) {
+            ZStack {
+                bodyShape
+                    .strokeBorder(.white.opacity(0.4), lineWidth: lineWidth)
+                bodyShape
+                    .fill(batteryColor)
+                    .mask(alignment: .leading) {
+                        Rectangle().frame(width: fillWidth)
+                    }
+                if showsPowerSymbol, let powerSymbol {
+                    Image(systemName: powerSymbol)
+                        .font(.system(size: height * 0.78, weight: .black))
+                        .blendMode(.destinationOut)
+                    Image(systemName: powerSymbol)
+                        .font(.system(size: height * 0.62, weight: .semibold))
+                        .foregroundStyle(.white)
                 }
-                .frame(width: batteryWidth, height: batteryWidth)
             }
+            .compositingGroup()
+            .frame(width: bodyWidth, height: height)
+
+            Capsule()
+                .fill(.white.opacity(0.4))
+                .frame(width: terminalWidth, height: height * 0.36)
         }
+        .frame(width: batteryWidth, height: height)
     }
 }
 
